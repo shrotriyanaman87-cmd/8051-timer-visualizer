@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>8051 Timer & Register Visualizer</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --accent: #38bdf8;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --border: #334155;
+    }
+    * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 24px; }
+    .container { max-width: 900px; margin: 0 auto; }
+    h1 { margin: 0 0 6px; color: var(--accent); font-size: 1.8rem; }
+    p.sub { margin: 0 0 24px; color: var(--muted); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 12px; padding: 18px;
+    }
+    label { display: block; font-size: 0.9rem; color: var(--muted); margin: 12px 0 6px; }
+    select, input {
+      width: 100%; padding: 10px; border-radius: 8px;
+      border: 1px solid var(--border); background: #0f172a; color: var(--text);
+      font-size: 0.95rem;
+    }
+    .bits {
+      display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; margin-top: 12px;
+    }
+    .bit {
+      background: #0f172a; border: 1px solid var(--border); border-radius: 6px;
+      text-align: center; padding: 8px 4px;
+    }
+    .bit.active { border-color: var(--accent); background: rgba(56, 189, 248, 0.15); }
+    .bit .name { font-size: 0.7rem; color: var(--muted); }
+    .bit .val { font-size: 1.1rem; font-weight: bold; margin-top: 4px; color: var(--accent); }
+    .result-box {
+      background: #0f172a; border: 1px solid var(--border); border-radius: 8px;
+      padding: 12px; margin-top: 12px; font-family: monospace; font-size: 1rem;
+    }
+    .highlight { color: #4ade80; font-weight: bold; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>8051 Timer & TMOD Register Visualizer</h1>
+    <p class="sub">Interactive calculator for Timer 0/1 mode bits, hex values, and delay reload values.</p>
+
+    <div class="grid">
+      <div class="card">
+        <h3>Configuration</h3>
+        <label for="timerSelect">Select Timer</label>
+        <select id="timerSelect">
+          <option value="0">Timer 0 (Lower Nibble)</option>
+          <option value="1">Timer 1 (Upper Nibble)</option>
+        </select>
+
+        <label for="modeSelect">Timer Mode</label>
+        <select id="modeSelect">
+          <option value="0">Mode 0 (13-bit Timer)</option>
+          <option value="1" selected>Mode 1 (16-bit Timer)</option>
+          <option value="2">Mode 2 (8-bit Auto-Reload)</option>
+          <option value="3">Mode 3 (Split Timer)</option>
+        </select>
+
+        <label for="typeSelect">C/T (Timer vs Counter)</label>
+        <select id="typeSelect">
+          <option value="0" selected>0 - Timer (Internal Clock)</option>
+          <option value="1">1 - Counter (External Pin)</option>
+        </select>
+
+        <label for="gateSelect">GATE Control</label>
+        <select id="gateSelect">
+          <option value="0" selected>0 - Software Control (TRx only)</option>
+          <option value="1">1 - Hardware + Software (INTx & TRx)</option>
+        </select>
+      </div>
+
+      <div class="card">
+        <h3>Delay Calculator</h3>
+        <label for="xtal">Crystal Frequency (MHz)</label>
+        <input type="number" id="xtal" value="11.0592" step="0.0001" />
+
+        <label for="delayMs">Desired Delay (ms)</label>
+        <input type="number" id="delayMs" value="10" step="0.1" />
+
+        <div class="result-box" id="delayOutput"></div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top: 16px;">
+      <h3>TMOD Register Bits (8-bit)</h3>
+      <div class="bits" id="tmodBits"></div>
+      <div class="result-box">
+        TMOD Hex Value: <span class="highlight" id="tmodHex">0x01</span> &nbsp;|&nbsp;
+        Binary: <span class="highlight" id="tmodBin">0000 0001</span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const bitNames = ['GATE1', 'C/T1', 'M1_1', 'M0_1', 'GATE0', 'C/T0', 'M1_0', 'M0_0'];
+    const els = ['timerSelect', 'modeSelect', 'typeSelect', 'gateSelect', 'xtal', 'delayMs']
+      .map(id => document.getElementById(id));
+
+    function update() {
+      const timer = parseInt(document.getElementById('timerSelect').value);
+      const mode = parseInt(document.getElementById('modeSelect').value);
+      const ct = parseInt(document.getElementById('typeSelect').value);
+      const gate = parseInt(document.getElementById('gateSelect').value);
+      const xtal = parseFloat(document.getElementById('xtal').value) || 11.0592;
+      const delayMs = parseFloat(document.getElementById('delayMs').value) || 1;
+
+      const m1 = (mode >> 1) & 1;
+      const m0 = mode & 1;
+      let bits = [0, 0, 0, 0, 0, 0, 0, 0];
+      const offset = timer === 1 ? 0 : 4;
+      bits[offset] = gate;
+      bits[offset + 1] = ct;
+      bits[offset + 2] = m1;
+      bits[offset + 3] = m0;
+
+      const tmodVal = parseInt(bits.join(''), 2);
+      document.getElementById('tmodHex').textContent = '0x' + tmodVal.toString(16).toUpperCase().padStart(2, '0');
+      document.getElementById('tmodBin').textContent = bits.slice(0, 4).join('') + ' ' + bits.slice(4).join('');
+
+      document.getElementById('tmodBits').innerHTML = bits.map((b, i) => `
+        <div class="bit ${b ? 'active' : ''}">
+          <div class="name">${bitNames[i]}</div>
+          <div class="val">${b}</div>
+        </div>
+      `).join('');
+
+      // Machine cycle calculation (12 clock cycles per machine cycle in classic 8051)
+      const mcUs = 12 / xtal; // in microseconds
+      const ticks = Math.round((delayMs * 1000) / mcUs);
+      const maxTicks = mode === 0 ? 8192 : mode === 1 ? 65536 : 256;
+      const reload = maxTicks - ticks;
+
+      let html = `Machine Cycle: <span class="highlight">${mcUs.toFixed(4)} µs</span><br>`;
+      html += `Ticks Needed: <span class="highlight">${ticks}</span><br>`;
+
+      if (reload < 0) {
+        html += `<span style="color:#f87171">Delay too large for single overflow (max ${((maxTicks * mcUs) / 1000).toFixed(2)} ms). Use a loop!</span>`;
+      } else {
+        const hex = reload.toString(16).toUpperCase().padStart(mode === 2 ? 2 : 4, '0');
+        const th = mode === 2 ? hex : hex.slice(0, 2);
+        const tl = mode === 2 ? hex : hex.slice(2, 4);
+        html += `Reload Value: <span class="highlight">0x${hex}</span><br>`;
+        html += `TH${timer} = <span class="highlight">0x${th}</span> &nbsp;|&nbsp; TL${timer} = <span class="highlight">0x${tl}</span>`;
+      }
+      document.getElementById('delayOutput').innerHTML = html;
+    }
+
+    els.forEach(el => el.addEventListener('input', update));
+    update();
+  </script>
+</body>
+</html>
